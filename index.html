@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Calculadora</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #000; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; color: white; overflow: hidden; }
+        .calculator { width: 100%; max-width: 350px; padding: 20px; box-sizing: border-box; }
+        .display { width: 100%; height: 120px; font-size: 60px; text-align: right; padding: 10px; box-sizing: border-box; display: flex; align-items: flex-end; justify-content: flex-end; font-weight: 300; }
+        .buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 10px; }
+        .btn { aspect-ratio: 1; font-size: 28px; border: none; border-radius: 50%; cursor: pointer; color: white; background-color: #333; display: flex; align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent; }
+        .btn:active { background-color: #737373; }
+        .operator { background-color: #ff9500; font-size: 32px; }
+        .clear { background-color: #a5a5a5; color: black; }
+        
+        #vault { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 1000; padding: env(safe-area-inset-top) 15px; box-sizing: border-box; overflow-y: auto; }
+        .header { display: flex; justify-content: space-between; align-items: center; padding: 20px 0; border-bottom: 0.5px solid #333; }
+        .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin-top: 10px; }
+        .item { position: relative; width: 100%; aspect-ratio: 1; background: #1c1c1e; overflow: hidden; }
+        .item img, .item video { width: 100%; height: 100%; object-fit: cover; }
+        .del-btn { position: absolute; top: 5px; right: 5px; background: rgba(0,0,0,0.5); border: none; color: white; border-radius: 50%; width: 24px; height: 24px; font-size: 16px; }
+        .add-label { background: #007aff; color: white; padding: 15px; border-radius: 12px; display: block; text-align: center; cursor: pointer; margin: 20px 0; font-weight: 600; font-size: 16px; }
+        #status-bar { font-size: 13px; color: #007aff; text-align: center; height: 20px; margin-top: 5px; }
+    </style>
+</head>
+<body>
+
+    <div class="calculator">
+        <div class="display" id="display">0</div>
+        <div class="buttons">
+            <button class="btn clear" 
+                    onmousedown="startTimer()" onmouseup="stopTimer()" 
+                    ontouchstart="startTimer()" ontouchend="stopTimer()"
+                    onclick="reset()">AC</button>
+            <button class="btn" style="visibility:hidden"></button>
+            <button class="btn" style="visibility:hidden"></button>
+            <button class="btn operator" onclick="op('/')">÷</button>
+            <button class="btn" onclick="num('7')">7</button>
+            <button class="btn" onclick="num('8')">8</button>
+            <button class="btn" onclick="num('9')">9</button>
+            <button class="btn operator" onclick="op('*')">×</button>
+            <button class="btn" onclick="num('4')">4</button>
+            <button class="btn" onclick="num('5')">5</button>
+            <button class="btn" onclick="num('6')">6</button>
+            <button class="btn operator" onclick="op('-')">−</button>
+            <button class="btn" onclick="num('1')">1</button>
+            <button class="btn" onclick="num('2')">2</button>
+            <button class="btn" onclick="num('3')">3</button>
+            <button class="btn operator" onclick="op('+')">+</button>
+            <button class="btn" style="grid-column: span 2; border-radius: 50px; aspect-ratio: auto; padding-left: 30px; justify-content: flex-start;" onclick="num('0')">0</button>
+            <button class="btn" onclick="num('.')">,</button>
+            <button class="btn operator" onclick="calc()">=</button>
+        </div>
+    </div>
+
+    <div id="vault">
+        <div class="header">
+            <h2 style="margin:0; font-size: 20px;">Fotos</h2>
+            <button onclick="location.reload()" style="background:none; color:#007aff; border:none; font-size: 17px; font-weight: 600;">Concluir</button>
+        </div>
+        <div id="status-bar"></div>
+        <label class="add-label">
+            Importar Mídia
+            <input type="file" id="fileInput" hidden accept="image/*,video/*" multiple onchange="saveBulk(this.files)">
+        </label>
+        <div class="grid" id="fileGrid"></div>
+    </div>
+
+    <script>
+        let current = '0', sequence = '', db, timer;
+        const DB_NAME = "VaultPro";
+
+        const request = indexedDB.open(DB_NAME, 1);
+        request.onupgradeneeded = e => e.target.result.createObjectStore("media", { autoIncrement: true });
+        request.onsuccess = e => db = e.target.result;
+
+        // --- LÓGICA DO BOTÃO AC NUCLEAR ---
+        function startTimer() {
+            timer = setTimeout(() => {
+                destruirTudo();
+            }, 3000); 
+        }
+        function stopTimer() {
+            clearTimeout(timer);
+        }
+
+        function destruirTudo() {
+            indexedDB.deleteDatabase(DB_NAME);
+            current = '0';
+            sequence = '';
+            update();
+            setTimeout(() => location.reload(), 300);
+        }
+
+        function num(n) { 
+            current = (current === '0') ? n : current + n; 
+            sequence += n; 
+            update(); 
+        }
+        function op(o) { current += o; sequence = ''; update(); }
+        function reset() { current = '0'; sequence = ''; update(); }
+        function update() { document.getElementById('display').innerText = current.substring(0, 10); }
+
+        function calc() {
+            if (sequence === '1230') {
+                document.getElementById('vault').style.display = 'block';
+                render();
+                return;
+            }
+            if (sequence === '9999') { destruirTudo(); return; }
+
+            try { current = eval(current.replace('×', '*').replace('÷', '/').replace('−', '-')).toString(); } 
+            catch { current = '0'; }
+            sequence = '';
+            update();
+        }
+
+        async function saveBulk(files) {
+            if (!files.length) return;
+            const bar = document.getElementById('status-bar');
+            for (let i = 0; i < files.length; i++) {
+                bar.innerText = `Importando ${i + 1} de ${files.length}...`;
+                const data = await new Promise(res => {
+                    const r = new FileReader();
+                    r.onload = e => res(e.target.result);
+                    r.readAsDataURL(files[i]);
+                });
+                await new Promise(res => {
+                    const tx = db.transaction("media", "readwrite");
+                    tx.objectStore("media").add({ data, type: files[i].type });
+                    tx.oncomplete = () => res();
+                });
+            }
+            bar.innerText = "Concluído!";
+            render();
+            setTimeout(() => bar.innerText = "", 2000);
+        }
+
+        function render() {
+            const grid = document.getElementById('fileGrid');
+            grid.innerHTML = '';
+            db.transaction("media").objectStore("media").openCursor().onsuccess = e => {
+                const cursor = e.target.result;
+                if (cursor) {
+                    const div = document.createElement('div');
+                    div.className = 'item';
+                    div.innerHTML = (cursor.value.type.startsWith('image') ? `<img src="${cursor.value.data}">` : `<video src="${cursor.value.data}"></video>`) + 
+                                   `<button class="del-btn" onclick="del(${cursor.key})">✕</button>`;
+                    grid.appendChild(div);
+                    cursor.continue();
+                }
+            };
+        }
+
+        function del(key) {
+            db.transaction("media", "readwrite").objectStore("media").delete(key).onsuccess = render;
+        }
+    </script>
+</body>
+</html>
