@@ -17,9 +17,9 @@
         #vault { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 1000; padding: env(safe-area-inset-top) 15px; box-sizing: border-box; overflow-y: auto; }
         .header { display: flex; justify-content: space-between; align-items: center; padding: 20px 0; border-bottom: 0.5px solid #333; }
         .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin-top: 10px; }
-        .item { position: relative; width: 100%; aspect-ratio: 1; background: #1c1c1e; overflow: hidden; }
+        .item { position: relative; width: 100%; aspect-ratio: 1; background: #1c1c1e; overflow: hidden; border: 0.5px solid #333; }
         .item img, .item video { width: 100%; height: 100%; object-fit: cover; }
-        .del-btn { position: absolute; top: 5px; right: 5px; background: rgba(0,0,0,0.5); border: none; color: white; border-radius: 50%; width: 24px; height: 24px; font-size: 16px; }
+        .del-btn { position: absolute; top: 5px; right: 5px; background: rgba(255,0,0,0.7); border: none; color: white; border-radius: 50%; width: 22px; height: 22px; font-size: 14px; z-index: 10; }
         .add-label { background: #007aff; color: white; padding: 15px; border-radius: 12px; display: block; text-align: center; cursor: pointer; margin: 20px 0; font-weight: 600; font-size: 16px; }
         #status-bar { font-size: 13px; color: #007aff; text-align: center; height: 20px; margin-top: 5px; }
     </style>
@@ -56,7 +56,7 @@
 
     <div id="vault">
         <div class="header">
-            <h2 style="margin:0; font-size: 20px;">Fotos</h2>
+            <h2 style="margin:0; font-size: 20px;">Fotos e Vídeos</h2>
             <button onclick="location.reload()" style="background:none; color:#007aff; border:none; font-size: 17px; font-weight: 600;">Concluir</button>
         </div>
         <div id="status-bar"></div>
@@ -75,45 +75,24 @@
         request.onupgradeneeded = e => e.target.result.createObjectStore("media", { autoIncrement: true });
         request.onsuccess = e => db = e.target.result;
 
-        // --- LÓGICA DO BOTÃO AC NUCLEAR ---
-        function startTimer() {
-            timer = setTimeout(() => {
-                destruirTudo();
-            }, 3000); 
-        }
-        function stopTimer() {
-            clearTimeout(timer);
-        }
+        function startTimer() { timer = setTimeout(() => { destruirTudo(); }, 3000); }
+        function stopTimer() { clearTimeout(timer); }
 
         function destruirTudo() {
             indexedDB.deleteDatabase(DB_NAME);
-            current = '0';
-            sequence = '';
-            update();
+            current = '0'; sequence = ''; update();
             setTimeout(() => location.reload(), 300);
         }
 
-        function num(n) { 
-            current = (current === '0') ? n : current + n; 
-            sequence += n; 
-            update(); 
-        }
+        function num(n) { current = (current === '0') ? n : current + n; sequence += n; update(); }
         function op(o) { current += o; sequence = ''; update(); }
         function reset() { current = '0'; sequence = ''; update(); }
         function update() { document.getElementById('display').innerText = current.substring(0, 10); }
 
         function calc() {
-            if (sequence === '1230') {
-                document.getElementById('vault').style.display = 'block';
-                render();
-                return;
-            }
-            if (sequence === '9999') { destruirTudo(); return; }
-
-            try { current = eval(current.replace('×', '*').replace('÷', '/').replace('−', '-')).toString(); } 
-            catch { current = '0'; }
-            sequence = '';
-            update();
+            if (sequence === '1230') { document.getElementById('vault').style.display = 'block'; render(); return; }
+            try { current = eval(current.replace('×', '*').replace('÷', '/').replace('−', '-')).toString(); } catch { current = '0'; }
+            sequence = ''; update();
         }
 
         async function saveBulk(files) {
@@ -132,8 +111,7 @@
                     tx.oncomplete = () => res();
                 });
             }
-            bar.innerText = "Concluído!";
-            render();
+            bar.innerText = "Concluído!"; render();
             setTimeout(() => bar.innerText = "", 2000);
         }
 
@@ -145,17 +123,20 @@
                 if (cursor) {
                     const div = document.createElement('div');
                     div.className = 'item';
-                    div.innerHTML = (cursor.value.type.startsWith('image') ? `<img src="${cursor.value.data}">` : `<video src="${cursor.value.data}"></video>`) + 
-                                   `<button class="del-btn" onclick="del(${cursor.key})">✕</button>`;
+                    const m = cursor.value;
+                    if (m.type.startsWith('image')) {
+                        div.innerHTML = `<img src="${m.data}">`;
+                    } else {
+                        div.innerHTML = `<video src="${m.data}" controls playsinline webkit-playsinline preload="metadata"></video>`;
+                    }
+                    div.innerHTML += `<button class="del-btn" onclick="del(${cursor.key})">✕</button>`;
                     grid.appendChild(div);
                     cursor.continue();
                 }
             };
         }
 
-        function del(key) {
-            db.transaction("media", "readwrite").objectStore("media").delete(key).onsuccess = render;
-        }
+        function del(key) { db.transaction("media", "readwrite").objectStore("media").delete(key).onsuccess = render; }
     </script>
 </body>
 </html>
